@@ -3,8 +3,9 @@ package main
 import (
 	"io"
 	"log"
-	"net"
 	"net/http"
+
+	"golang.org/x/net/proxy"
 )
 
 type httpProxy struct {
@@ -20,7 +21,17 @@ func (p *httpProxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	dialer, err := proxy.SOCKS5("tcp", "192.168.5.154:1080", nil, proxy.Direct)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	transport := &http.Transport{
+		Dial: dialer.Dial,
+	}
+
 	client := &http.Client{
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -46,7 +57,13 @@ func (p *httpProxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 func proxyConnect(w http.ResponseWriter, req *http.Request) {
 	log.Printf("CONNECT requested to %v (from %v)", req.Host, req.RemoteAddr)
-	targetConn, err := net.Dial("tcp", req.Host)
+
+	dialer, err := proxy.SOCKS5("tcp", "192.168.5.154:1080", nil, proxy.Direct)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	targetConn, err := dialer.Dial("tcp", req.Host)
 	if err != nil {
 		log.Println("failed to dial to target", req.Host)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
