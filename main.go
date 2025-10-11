@@ -8,34 +8,9 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-type httpProxy struct {
-}
+var socksAddr = "192.168.5.154:1080"
 
-func (p *httpProxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	log.Println("Host:", req.Host)
-	log.Println("Header:", req.Header)
-	log.Println("Method:", req.Method)
-
-	if req.Method == http.MethodConnect {
-		proxyConnect(w, req)
-		return
-	}
-
-	dialer, err := proxy.SOCKS5("tcp", "192.168.5.154:1080", nil, proxy.Direct)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	transport := &http.Transport{
-		Dial: dialer.Dial,
-	}
-
-	client := &http.Client{
-		Transport: transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+func proxyHTTP(w http.ResponseWriter, req *http.Request, client *http.Client) {
 	req.RequestURI = ""
 	resp, err := client.Do(req)
 	if err != nil {
@@ -55,13 +30,8 @@ func (p *httpProxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	log.Printf("copied %d bytes", n)
 }
 
-func proxyConnect(w http.ResponseWriter, req *http.Request) {
+func proxyHTTPS(w http.ResponseWriter, req *http.Request, dialer proxy.Dialer) {
 	log.Printf("CONNECT requested to %v (from %v)", req.Host, req.RemoteAddr)
-
-	dialer, err := proxy.SOCKS5("tcp", "192.168.5.154:1080", nil, proxy.Direct)
-	if err != nil {
-		log.Fatal(err)
-	}
 
 	targetConn, err := dialer.Dial("tcp", req.Host)
 	if err != nil {
@@ -101,8 +71,37 @@ func copyHeader(dst, src http.Header) {
 }
 
 func main() {
-	proxy := &httpProxy{}
-	if err := http.ListenAndServe(":8080", proxy); err != nil {
-		log.Fatal("ListenAndServe:", err)
+	dialer, err := proxy.SOCKS5("tcp", socksAddr, nil, proxy.Direct)
+	if err != nil {
+		log.Fatal(err)
 	}
+
+	transport := &http.Transport{
+		Dial: dialer.Dial,
+	}
+
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	server := http.Server{
+		Addr: ":8080",
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			log.Println("Host:", req.Host)
+			log.Println("Header:", req.Header)
+			log.Println("Method:", req.Method)
+
+			if req.Method == http.MethodConnect {
+				proxyHTTPS(w, req, dialer)
+			} else {
+				proxyHTTP(w, req, client)
+			}
+
+		}),
+	}
+
+	log.Fatal(server.ListenAndServe())
 }
