@@ -15,7 +15,7 @@ func proxyHTTP(w http.ResponseWriter, req *http.Request, client *http.Client) {
 	resp, err := client.Do(req)
 	if err != nil {
 		http.Error(w, err.Error(), resp.StatusCode)
-		log.Fatal("ServeHTTP:", err)
+		log.Print(err)
 	}
 	log.Println(resp.StatusCode)
 	log.Println(resp.Header)
@@ -25,7 +25,7 @@ func proxyHTTP(w http.ResponseWriter, req *http.Request, client *http.Client) {
 	w.WriteHeader(resp.StatusCode)
 	n, err := io.Copy(w, resp.Body)
 	if err != nil {
-		log.Fatal("io.Copy:", err)
+		log.Printf("io.Copy: %v", err)
 	}
 	log.Printf("copied %d bytes", n)
 }
@@ -43,12 +43,12 @@ func proxyHTTPS(w http.ResponseWriter, req *http.Request, dialer proxy.Dialer) {
 	w.WriteHeader(http.StatusOK)
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		log.Fatal("http server doesn't support hijacking connection")
+		log.Print("http server doesn't support hijacking connection")
 	}
 
 	clientConn, _, err := hj.Hijack()
 	if err != nil {
-		log.Fatal("http hijacking failed")
+		log.Print("http hijacking failed")
 	}
 
 	log.Println("tunnel established")
